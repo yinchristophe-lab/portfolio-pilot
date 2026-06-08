@@ -1,0 +1,334 @@
+{% extends "layout.html" %}
+{% block title %}上传分析{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <a href="/" class="back-link">← 返回首页</a>
+    <h1>上传分析</h1>
+    <div class="header-actions">
+        <a href="/upload/history" class="btn-sm-outline">上传历史</a>
+    </div>
+</div>
+
+<!-- Upload zone -->
+<div id="uploadZone" class="upload-zone">
+    <div class="upload-icon">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--text-dim)" stroke-width="1.5">
+            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/>
+        </svg>
+    </div>
+    <p class="upload-title">拖拽文件到此处，或点击选择</p>
+    <p class="dim">支持 .docx / .pdf / .xlsx / .xls，单个文件最大 20MB</p>
+    <input type="file" id="fileInput" accept=".docx,.pdf,.xlsx,.xls" hidden>
+</div>
+
+<!-- Loading -->
+<div id="loadingState" style="display:none;text-align:center;padding:48px">
+    <div class="spinner"></div>
+    <p style="margin-top:16px;font-weight:600" id="loadingMsg">正在解析文件...</p>
+    <p class="dim" style="margin-top:4px" id="loadingSub"></p>
+</div>
+
+<!-- Results -->
+<div id="results" style="display:none"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const uploadZone = document.getElementById('uploadZone');
+const fileInput = document.getElementById('fileInput');
+const loadingState = document.getElementById('loadingState');
+const results = document.getElementById('results');
+
+uploadZone.addEventListener('click', () => fileInput.click());
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+uploadZone.addEventListener('drop', e => {
+    e.preventDefault();
+    uploadZone.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file) handleFile(file);
+});
+fileInput.addEventListener('change', () => {
+    const file = fileInput.files[0];
+    if (file) handleFile(file);
+});
+
+async function handleFile(file) {
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (!['docx','pdf','xlsx','xls'].includes(ext)) {
+        alert('不支持的文件格式: .' + ext + '。支持: .docx .pdf .xlsx .xls');
+        return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+        alert('文件过大，最大支持 20MB');
+        return;
+    }
+
+    uploadZone.style.display = 'none';
+    loadingState.style.display = 'block';
+    results.style.display = 'none';
+    document.getElementById('loadingMsg').textContent = '正在解析文件...';
+    document.getElementById('loadingSub').textContent = '';
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+        const resp = await fetch('/upload/analyze', { method: 'POST', body: formData });
+        const data = await resp.json();
+
+        if (!data.success) {
+            loadingState.style.display = 'none';
+            uploadZone.style.display = 'block';
+            alert('解析失败: ' + (data.error || '未知错误'));
+            return;
+        }
+
+        // Poll for analysis results
+        if (data.status === 'pending') {
+            document.getElementById('loadingMsg').textContent = 'AI 正在分析文档...';
+            document.getElementById('loadingSub').textContent = '预计需要 30-60 秒，请耐心等待';
+            const result = await pollForResults(data.doc_id);
+            loadingState.style.display = 'none';
+            results.style.display = 'block';
+            renderResults(result, data.filename);
+        } else {
+            loadingState.style.display = 'none';
+            results.style.display = 'block';
+            renderResults(data, data.filename);
+        }
+    } catch (err) {
+        loadingState.style.display = 'none';
+        uploadZone.style.display = 'block';
+        alert('分析失败: ' + err.message);
+    }
+}
+
+async function pollForResults(docId) {
+    const maxAttempts = 120; // 2 minutes max
+    for (let i = 0; i < maxAttempts; i++) {
+        await new Promise(r => setTimeout(r, 2000)); // Poll every 2 seconds
+        try {
+            const resp = await fetch('/upload/status/' + docId);
+            const data = await resp.json();
+
+            if (data.status === 'analyzed') {
+                return data;
+            }
+            if (data.status === 'error') {
+                throw new Error(data.error || '分析失败');
+            }
+            // Update loading message
+            const elapsed = (i + 1) * 2;
+            document.getElementById('loadingSub').textContent = `预计需要 30-60 秒，已等待 ${elapsed} 秒...`;
+        } catch (err) {
+            if (err.message.includes('分析失败')) throw err;
+            // Network errors during polling are OK, continue
+        }
+    }
+    throw new Error('分析超时（超过 2 分钟），请检查网络后重试');
+}
+
+function renderResults(data, filename) {
+    let html = '';
+
+    if (!data.success) {
+        html = `<div class="error-banner">分析失败：${escapeHtml(data.error)}</div>
+                <div class="form-actions">
+                    ${data.doc_id ? `<button class="btn" onclick="retryAnalysis('${data.doc_id}')">重新分析</button>` : ''}
+                    <button class="btn btn-outline" onclick="location.reload()">重新上传文件</button>
+                </div>`;
+        results.innerHTML = html;
+        return;
+    }
+
+    const companies = data.companies || [];
+    window._analysisData = { companies: companies, doc_id: data.doc_id };
+
+    html += `<div class="result-header">
+        <h2>分析结果</h2>
+        <span class="dim">文件: ${escapeHtml(filename)} | ${data.paragraph_count || 0} 段落 | ${data.table_count || 0} 表格</span>
+        <span style="margin-left:auto;font-size:14px;font-weight:600">识别到 <strong style="color:var(--primary)">${companies.length}</strong> 家企业</span>
+    </div>`;
+
+    if (companies.length === 0) {
+        html += `<div class="section"><p class="dim">未识别到企业信息。请确认文档是否包含投后管理相关数据。</p></div>
+                 <button class="btn btn-outline" onclick="location.reload()">重新上传</button>`;
+        results.innerHTML = html;
+        return;
+    }
+
+    // Summary cards
+    html += `<div class="info-grid" style="margin-bottom:20px">`;
+    companies.forEach((c, i) => {
+        const light = c.traffic_light === 'green' ? '🟢' : c.traffic_light === 'red' ? '🔴' : '🟡';
+        const rev = c.annual_revenue ? `${(c.annual_revenue/10000).toFixed(2)}亿` : '—';
+        html += `<div class="info-card" style="cursor:pointer" onclick="document.getElementById('detail-${i}').scrollIntoView({behavior:'smooth'})">
+            <h3>${light} ${escapeHtml(c.name)}</h3>
+            <dl>
+                <dt>赛道</dt><dd>${escapeHtml(c.sector || '—')}</dd>
+                <dt>阶段</dt><dd>${escapeHtml(c.stage || '—')}</dd>
+                <dt>年营收</dt><dd>${rev}</dd>
+                <dt>信号</dt><dd>${c.traffic_light === 'green' ? '正常' : c.traffic_light === 'red' ? '预警' : '关注'}</dd>
+            </dl>
+        </div>`;
+    });
+    html += `</div>`;
+
+    // Detailed sections per company
+    companies.forEach((c, i) => {
+        html += `<div class="section" id="detail-${i}" style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:20px;box-shadow:var(--shadow)">
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+                <input type="checkbox" id="sel-${i}" checked onchange="toggleCompany(${i})">
+                <label for="sel-${i}" style="font-size:16px;font-weight:700;cursor:pointer">${escapeHtml(c.name)}</label>
+                <span class="badge-stage">${escapeHtml(c.stage || '?')}</span>
+                <span style="color:var(--text-dim);font-size:12px">置信度: ${Math.round((c.confidence||1)*100)}%</span>
+            </div>`;
+
+        // Description
+        if (c.description) {
+            html += `<p style="margin-bottom:12px;font-size:14px;color:var(--text-dim)">${escapeHtml(c.description)}</p>`;
+        }
+
+        // Key metrics
+        html += `<div class="info-grid" style="margin-bottom:16px">`;
+        if (c.annual_revenue) html += `<div class="info-card"><dl><dt>年营收</dt><dd>${c.annual_revenue.toLocaleString()} 万元${c.annual_revenue_growth ? ` (+${c.annual_revenue_growth}%)` : ''}</dd></dl></div>`;
+        if (c.annual_net_profit != null) html += `<div class="info-card"><dl><dt>净利润</dt><dd style="color:${c.annual_net_profit >= 0 ? 'var(--green)' : 'var(--red)'}">${c.annual_net_profit.toLocaleString()} 万元</dd></dl></div>`;
+        if (c.gross_margin_pct) html += `<div class="info-card"><dl><dt>毛利率</dt><dd>${c.gross_margin_pct}%</dd></dl></div>`;
+        if (c.ending_cash) html += `<div class="info-card"><dl><dt>期末现金</dt><dd>${c.ending_cash.toLocaleString()} 万元</dd></dl></div>`;
+        if (c.headcount) html += `<div class="info-card"><dl><dt>员工人数</dt><dd>${c.headcount} 人</dd></dl></div>`;
+        if (c.investment_amount) html += `<div class="info-card"><dl><dt>我方投资</dt><dd>${c.investment_amount.toLocaleString()} 万元${c.equity_pct ? ` (${c.equity_pct}%)` : ''}</dd></dl></div>`;
+        html += `</div>`;
+
+        // Fundraising rounds
+        if (c.fundraising_rounds && c.fundraising_rounds.length > 0) {
+            html += `<h3 style="font-size:14px;margin-bottom:4px">融资历程 (${c.fundraising_rounds.length} 轮)</h3>`;
+            html += `<table class="data-table" style="margin-bottom:12px"><thead><tr><th>日期</th><th>轮次</th><th>融资总额</th><th>投后估值</th><th>我方出资</th><th>领投方</th></tr></thead><tbody>`;
+            c.fundraising_rounds.forEach(r => {
+                const date = r.round_date || '-';
+                const amt = r.total_amount ? r.total_amount.toLocaleString() + '万' : '-';
+                const val = r.post_money_valuation ? r.post_money_valuation.toLocaleString() + '万' : '-';
+                const our = r.our_investment ? r.our_investment.toLocaleString() + '万' : '-';
+                html += `<tr><td>${date}</td><td><span class="badge-stage">${escapeHtml(r.round_name)}</span></td><td>${amt}</td><td>${val}</td><td>${our}</td><td>${escapeHtml(r.lead_investor||'-')}</td></tr>`;
+            });
+            html += `</tbody></table>`;
+        }
+
+        // Monthly snapshots
+        if (c.monthly_snapshots && c.monthly_snapshots.length > 0) {
+            html += `<h3 style="font-size:14px;margin-bottom:4px">月报 (${c.monthly_snapshots.length} 条)</h3>`;
+            html += `<table class="data-table" style="margin-bottom:12px"><thead><tr><th>月份</th><th>营收</th><th>净现金流</th><th>期末现金</th><th>关键事件</th></tr></thead><tbody>`;
+            c.monthly_snapshots.slice(0, 12).forEach(s => {
+                const rev = s.revenue != null ? s.revenue.toLocaleString() : '-';
+                const cf = s.beginning_cash != null && s.ending_cash != null ? ((s.ending_cash - s.beginning_cash).toLocaleString()) : '-';
+                const end = s.ending_cash != null ? s.ending_cash.toLocaleString() : '-';
+                html += `<tr><td>${escapeHtml(s.period)}</td><td>${rev}</td><td>${cf}</td><td>${end}</td><td style="font-size:12px;color:var(--text-dim);max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(s.key_events||'-')}</td></tr>`;
+            });
+            if (c.monthly_snapshots.length > 12) {
+                html += `<tr><td colspan="5" class="empty-row">... 还有 ${c.monthly_snapshots.length - 12} 条</td></tr>`;
+            }
+            html += `</tbody></table>`;
+        }
+
+        // Alerts
+        if (c.alerts && c.alerts.length > 0) {
+            html += `<h3 style="font-size:14px;margin-bottom:4px">预警 (${c.alerts.length} 条)</h3>`;
+            c.alerts.forEach(a => {
+                const sev = a.severity === 'critical' ? 'severity-critical' : 'severity-warning';
+                html += `<div class="alert-item ${sev}" style="margin-bottom:8px">
+                    <div class="alert-header"><span class="alert-company">${escapeHtml(a.alert_type||'')}</span><span class="alert-severity">${a.severity==='critical'?'🔴 严重':'🟡 警告'}</span></div>
+                    <h4>${escapeHtml(a.title)}</h4>
+                    ${a.description ? '<p>'+escapeHtml(a.description)+'</p>' : ''}
+                </div>`;
+            });
+        }
+
+        html += `</div>`; // end company section
+    });
+
+    // Action buttons
+    html += `<div class="form-actions" style="margin-top:16px">
+        <button class="btn" id="confirmBtn" onclick="confirmImport()">确认导入选中企业</button>
+        <button class="btn btn-outline" onclick="location.reload()">取消，重新上传</button>
+        <span class="dim" style="margin-left:12px;font-size:12px" id="statusText"></span>
+    </div>`;
+
+    results.innerHTML = html;
+}
+
+function toggleCompany(idx) {
+    // Visual toggle handled by checkbox
+}
+
+async function confirmImport() {
+    const btn = document.getElementById('confirmBtn');
+    btn.disabled = true;
+    btn.textContent = '导入中...';
+
+    const statusText = document.getElementById('statusText');
+    statusText.textContent = '正在保存到数据库...';
+
+    // Filter selected companies
+    const selected = [];
+    document.querySelectorAll('[id^="sel-"]').forEach(cb => {
+        if (cb.checked) {
+            const idx = parseInt(cb.id.replace('sel-', ''));
+            selected.push(window._analysisData.companies[idx]);
+        }
+    });
+
+    try {
+        const resp = await fetch('/upload/confirm', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ companies: selected, doc_id: window._analysisData.doc_id })
+        });
+        const data = await resp.json();
+
+        if (data.success) {
+            const imp = data.imported;
+            btn.textContent = '导入完成';
+            btn.style.background = 'var(--green)';
+            statusText.textContent = `成功导入 ${imp.companies} 家企业、${imp.snapshots} 条月报、${imp.rounds} 轮融资、${imp.alerts} 条预警`;
+            setTimeout(() => { window.location.href = '/'; }, 2000);
+        } else {
+            btn.disabled = false;
+            btn.textContent = '确认导入选中企业';
+            statusText.textContent = '导入失败: ' + (data.error || '未知错误');
+            statusText.style.color = 'var(--red)';
+        }
+    } catch (err) {
+        btn.disabled = false;
+        btn.textContent = '确认导入选中企业';
+        statusText.textContent = '网络错误: ' + err.message;
+        statusText.style.color = 'var(--red)';
+    }
+}
+
+async function retryAnalysis(docId) {
+    uploadZone.style.display = 'none';
+    loadingState.style.display = 'block';
+    results.style.display = 'none';
+
+    try {
+        const resp = await fetch(`/upload/reanalyze/${docId}`, { method: 'POST' });
+        const data = await resp.json();
+        loadingState.style.display = 'none';
+        results.style.display = 'block';
+        renderResults(data, data.filename || '');
+    } catch (err) {
+        loadingState.style.display = 'none';
+        uploadZone.style.display = 'block';
+        alert('重试失败: ' + err.message);
+    }
+}
+
+function escapeHtml(text) {
+    if (!text) return '';
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+</script>
+{% endblock %}

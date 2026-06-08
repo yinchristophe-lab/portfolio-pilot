@@ -1,0 +1,62 @@
+{% extends "layout.html" %}
+{% block title %}{% if is_edit %}编辑{% else %}添加{% endif %}沟通记录 — {{ company.name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <a href="/companies/{{ company.slug }}" class="back-link">← {{ company.name }}</a>
+    <h1>{% if is_edit %}编辑沟通记录{% else %}添加沟通记录{% endif %}</h1>
+</div>
+
+{% if error %}<div class="error-banner">{{ error }}</div>{% endif %}
+
+{% set d = log if is_edit else None %}
+{% set v = values if values else {} %}
+
+<form method="POST" class="form">
+    <fieldset>
+        <legend>沟通信息</legend>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="date">日期 *</label>
+                <input type="date" id="date" name="date" required
+                    value="{{ d.date.strftime('%Y-%m-%d') if d and d.date else (v.date if v else '') }}">
+            </div>
+            <div class="form-group">
+                <label for="channel">渠道 *</label>
+                <select id="channel" name="channel" required>
+                    {% set channels = ['飞书', '微信', '电话', '线下拜访', '邮件', '其他'] %}
+                    {% for ch in channels %}
+                    <option value="{{ ch }}" {% if d and d.channel == ch %}selected{% elif not d and ch == '飞书' %}selected{% endif %}>{{ ch }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="follow_up_date">待跟进日期</label>
+                <input type="date" id="follow_up_date" name="follow_up_date"
+                    value="{{ d.follow_up_date.strftime('%Y-%m-%d') if d and d.follow_up_date else (v.follow_up_date if v else '') }}">
+            </div>
+        </div>
+        <div class="form-group">
+            <label for="summary">沟通摘要</label>
+            <textarea id="summary" name="summary" rows="4" placeholder="如：创始人反馈本月光模块良率从65%提升到82%，已获得华为小批量试产订单。下一轮融资计划Q3启动，估值预期5亿。">{{ d.summary or '' if d else (v.summary if v else '') }}</textarea>
+        </div>
+        <div class="form-group">
+            <label for="action_items">行动事项<span class="dim">一行一条</span></label>
+            <textarea id="action_items" name="action_items" rows="3" placeholder="如：&#10;本周三前发TS给创始人&#10;安排下周一技术尽调&#10;对接中芯国际供应链资源">{{ '\n'.join(d.action_items) if d and d.action_items else (v.action_items if v else '') }}</textarea>
+        </div>
+        {% if is_edit %}
+        <div class="form-group">
+            <label>
+                <input type="checkbox" name="follow_up_done" value="true" {% if d and d.follow_up_done %}checked{% endif %}>
+                已完成跟进
+            </label>
+        </div>
+        {% endif %}
+    </fieldset>
+
+    <div class="form-actions">
+        <button type="submit" class="btn">{% if is_edit %}保存修改{% else %}保存{% endif %}</button>
+        <a href="/companies/{{ company.slug }}" class="btn btn-outline">取消</a>
+    </div>
+</form>
+{% endblock %}

@@ -1,0 +1,199 @@
+{% extends "layout.html" %}
+{% block title %}{% if is_edit %}编辑{% else %}录入{% endif %}数据 — {{ company.name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <a href="/companies/{{ company.slug }}" class="back-link">← {{ company.name }}</a>
+    <h1>{% if is_edit %}编辑月度数据 ({{ snapshot.period }}){% else %}录入月度数据{% endif %}</h1>
+</div>
+
+{% if error %}<div class="error-banner">{{ error }}</div>{% endif %}
+
+<form method="POST" class="form" id="snapshotForm">
+    {% set s = snapshot if is_edit else None %}
+    <fieldset>
+        <legend>核心财务指标</legend>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="period">月份 *</label>
+                <input type="month" id="period" name="period" required value="{{ s.period if s else current_period }}">
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="revenue">营业收入（万元）</label>
+                <input type="number" step="0.01" id="revenue" name="revenue" placeholder="如：120" value="{{ s.revenue if s and s.revenue else '' }}">
+            </div>
+            <div class="form-group">
+                <label for="cogs">营业成本（万元）</label>
+                <input type="number" step="0.01" id="cogs" name="cogs" placeholder="如：62" value="{{ s.cogs if s and s.cogs else '' }}">
+            </div>
+            <div class="form-group">
+                <label for="gross_margin_pct">毛利率（%）<span class="dim">自动</span></label>
+                <input type="number" step="0.01" id="gross_margin_pct" name="gross_margin_pct" placeholder="填收入和成本后自动算" value="{{ s.gross_margin_pct if s and s.gross_margin_pct else '' }}" readonly>
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="revenue_growth_yoy">营收同比增速（%）</label>
+                <input type="number" step="0.01" id="revenue_growth_yoy" name="revenue_growth_yoy" placeholder="如：35" value="{{ s.revenue_growth_yoy if s and s.revenue_growth_yoy else '' }}">
+            </div>
+            <div class="form-group">
+                <label for="revenue_growth_mom">营收环比增速（%）</label>
+                <input type="number" step="0.01" id="revenue_growth_mom" name="revenue_growth_mom" placeholder="如：8" value="{{ s.revenue_growth_mom if s and s.revenue_growth_mom else '' }}">
+            </div>
+        </div>
+    </fieldset>
+
+    <fieldset>
+        <legend>费用（万元）</legend>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="rd_expense">研发费用</label>
+                <input type="number" step="0.01" id="rd_expense" name="rd_expense" placeholder="如：45" value="{{ s.rd_expense if s and s.rd_expense else '' }}">
+            </div>
+            <div class="form-group">
+                <label for="sales_mgmt_expense">销售及管理费用</label>
+                <input type="number" step="0.01" id="sales_mgmt_expense" name="sales_mgmt_expense" placeholder="如：30" value="{{ s.sales_mgmt_expense if s and s.sales_mgmt_expense else '' }}">
+            </div>
+            <div class="form-group">
+                <label for="total_opex">费用合计<span class="dim">自动</span></label>
+                <input type="number" step="0.01" id="total_opex" name="total_opex" placeholder="自动加总" value="{{ s.total_opex if s and s.total_opex else '' }}" readonly>
+            </div>
+        </div>
+    </fieldset>
+
+    <fieldset>
+        <legend>资产负债表补充</legend>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="accounts_receivable">应收账款（万元）</label>
+                <input type="number" step="0.01" id="accounts_receivable" name="accounts_receivable" placeholder="如：280" value="{{ s.accounts_receivable if s and s.accounts_receivable else '' }}">
+            </div>
+        </div>
+    </fieldset>
+
+    <fieldset>
+        <legend>现金状况</legend>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="beginning_cash">期初现金余额（万元）</label>
+                <input type="number" step="0.01" id="beginning_cash" name="beginning_cash" placeholder="如：950" value="{{ s.beginning_cash if s and s.beginning_cash else '' }}">
+            </div>
+            <div class="form-group">
+                <label for="ending_cash">期末现金余额（万元）</label>
+                <input type="number" step="0.01" id="ending_cash" name="ending_cash" placeholder="如：890" value="{{ s.ending_cash if s and s.ending_cash else '' }}">
+            </div>
+            <div class="form-group">
+                <label for="net_cash_flow">月净现金流（万元）<span class="dim">自动</span></label>
+                <input type="number" step="0.01" id="net_cash_flow" name="net_cash_flow" placeholder="期末－期初" value="{{ s.net_cash_flow if s and s.net_cash_flow else '' }}" readonly>
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="runway_months">现金跑道（月）<span class="dim">自动</span></label>
+                <input type="number" step="0.01" id="runway_months" name="runway_months" placeholder="期末现金 / 月均净流出" value="{{ s.runway_months if s and s.runway_months else '' }}" readonly>
+            </div>
+        </div>
+    </fieldset>
+
+    <fieldset>
+        <legend>团队规模</legend>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="headcount">月末人数</label>
+                <input type="number" id="headcount" name="headcount" placeholder="如：23" value="{{ s.headcount if s and s.headcount else '' }}">
+            </div>
+            <div class="form-group">
+                <label for="headcount_change">环比变化（+/-）</label>
+                <input type="number" id="headcount_change" name="headcount_change" value="{{ s.headcount_change if s else 0 }}">
+            </div>
+        </div>
+    </fieldset>
+
+    <fieldset>
+        <legend>定性信息</legend>
+        <div class="form-group">
+            <label for="key_events">本月关键事件</label>
+            <textarea id="key_events" name="key_events" rows="2" placeholder="如：完成流片验证、获得首个意向订单">{{ s.key_events or '' if s else '' }}</textarea>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="founder_sentiment">创始人状态</label>
+                <select id="founder_sentiment" name="founder_sentiment">
+                    {% set sentiments = [
+                        ('very_positive', '非常积极'),
+                        ('positive', '积极'),
+                        ('neutral', '中性'),
+                        ('concerned', '担忧'),
+                        ('very_concerned', '非常担忧'),
+                    ] %}
+                    {% for val, label in sentiments %}
+                    <option value="{{ val }}" {% if s and s.founder_sentiment == val %}selected{% elif not s and val == 'neutral' %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <div class="form-group">
+            <label for="highlights">本月亮点</label>
+            <textarea id="highlights" name="highlights" rows="2" placeholder="如：良率从65%提升到82%，关键客户进入POC阶段">{{ s.highlights or '' if s else '' }}</textarea>
+        </div>
+        <div class="form-group">
+            <label for="lowlights">本月风险点</label>
+            <textarea id="lowlights" name="lowlights" rows="2" placeholder="如：CFO离职暂未补位，大客户续约谈判进展缓慢">{{ s.lowlights or '' if s else '' }}</textarea>
+        </div>
+        <div class="form-group">
+            <label for="asks">创始人需要什么帮助</label>
+            <textarea id="asks" name="asks" rows="2" placeholder="如：帮忙对接中芯国际供应链、引进一位有经验的销售VP">{{ s.asks or '' if s else '' }}</textarea>
+        </div>
+    </fieldset>
+
+    <div class="form-actions">
+        <button type="submit" class="btn">{% if is_edit %}保存修改{% else %}保存月报{% endif %}</button>
+        <a href="/companies/{{ company.slug }}" class="btn btn-outline">取消</a>
+    </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){
+    const rev = document.getElementById('revenue');
+    const cogs = document.getElementById('cogs');
+    const gm = document.getElementById('gross_margin_pct');
+    const rd = document.getElementById('rd_expense');
+    const sm = document.getElementById('sales_mgmt_expense');
+    const opex = document.getElementById('total_opex');
+    const beg = document.getElementById('beginning_cash');
+    const end = document.getElementById('ending_cash');
+    const ncf = document.getElementById('net_cash_flow');
+    const rw = document.getElementById('runway_months');
+
+    function calc() {
+        const r = parseFloat(rev.value) || 0;
+        const c = parseFloat(cogs.value) || 0;
+        if (r > 0 && c >= 0) {
+            gm.value = ((r - c) / r * 100).toFixed(1);
+        }
+        const rdv = parseFloat(rd.value) || 0;
+        const smv = parseFloat(sm.value) || 0;
+        if (rdv > 0 || smv > 0) {
+            opex.value = (rdv + smv).toFixed(2);
+        }
+        const b = parseFloat(beg.value) || 0;
+        const e = parseFloat(end.value) || 0;
+        if (b > 0 || e > 0) {
+            ncf.value = (e - b).toFixed(2);
+        }
+        const net = parseFloat(ncf.value);
+        if (e > 0 && net < 0) {
+            rw.value = (e / Math.abs(net)).toFixed(1);
+        } else if (e > 0 && net >= 0) {
+            rw.value = '';
+        }
+    }
+
+    [rev, cogs, rd, sm, beg, end].forEach(el => el && el.addEventListener('input', calc));
+})();
+</script>
+{% endblock %}

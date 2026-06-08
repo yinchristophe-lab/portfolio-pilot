@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.env
+data/
+.venv/
+venv/
+*.egg-info/
+dist/
+.cursor/
+.claude/
+.vscode/

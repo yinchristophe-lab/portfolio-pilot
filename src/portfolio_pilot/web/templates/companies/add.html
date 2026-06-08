@@ -1,0 +1,107 @@
+{% extends "layout.html" %}
+{% block title %}{% if is_edit %}编辑{% else %}添加{% endif %}公司{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    {% if company and is_edit %}
+    <a href="/companies/{{ company.slug }}" class="back-link">← {{ company.name }}</a>
+    {% endif %}
+    <h1>{% if is_edit %}编辑公司{% else %}添加公司{% endif %}</h1>
+</div>
+
+{% if error %}
+<div class="error-banner">{{ error }}</div>
+{% endif %}
+
+<form method="POST" class="form">
+    <fieldset>
+        <legend>基本信息</legend>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="name">公司名称 *</label>
+                <input type="text" id="name" name="name" required value="{{ company.name if company else (values.name if values else '') }}">
+            </div>
+            <div class="form-group">
+                <label for="sector">行业 *</label>
+                <select id="sector" name="sector" required>
+                    <option value="">-- 选择行业 --</option>
+                    {% for s in sectors %}
+                    <option value="{{ s }}" {% if company and company.sector == s %}selected{% elif values and values.sector == s %}selected{% endif %}>{{ s }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="stage">阶段 *</label>
+                <select id="stage" name="stage" required>
+                    <option value="">-- 选择阶段 --</option>
+                    {% for s in stages %}
+                    <option value="{{ s }}" {% if company and company.stage == s %}selected{% elif values and values.stage == s %}selected{% endif %}>{{ s }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="founded_year">成立年份</label>
+                <input type="number" id="founded_year" name="founded_year" value="{{ company.founded_year if company else (values.founded_year if values else '') }}">
+            </div>
+            <div class="form-group">
+                <label for="city">城市</label>
+                <input type="text" id="city" name="city" value="{{ company.city or '' if company else (values.city if values else '') }}">
+            </div>
+        </div>
+        <div class="form-group">
+            <label for="description">公司简介</label>
+            <textarea id="description" name="description" rows="3">{{ company.description or '' if company else (values.description if values else '') }}</textarea>
+        </div>
+    </fieldset>
+
+    <fieldset>
+        <legend>投资信息</legend>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="investment_round">投资轮次</label>
+                <select id="investment_round" name="investment_round">
+                    <option value="">-- 选择轮次 --</option>
+                    {% for s in stages %}
+                    <option value="{{ s }}" {% if company and company.investment_round == s %}selected{% elif values and values.investment_round == s %}selected{% endif %}>{{ s }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="investment_date">投资日期</label>
+                <input type="date" id="investment_date" name="investment_date" value="{{ company.investment_date.strftime('%Y-%m-%d') if company and company.investment_date else (values.investment_date if values else '') }}">
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="investment_amount">投资金额（万元）</label>
+                <input type="number" step="0.01" id="investment_amount" name="investment_amount" value="{{ company.investment_amount if company else (values.investment_amount if values else '') }}">
+            </div>
+            <div class="form-group">
+                <label for="post_money_valuation">投后估值（万元）</label>
+                <input type="number" step="0.01" id="post_money_valuation" name="post_money_valuation" value="{{ company.post_money_valuation if company else (values.post_money_valuation if values else '') }}">
+            </div>
+            <div class="form-group">
+                <label for="equity_pct">持股比例（%）</label>
+                <input type="number" step="0.01" id="equity_pct" name="equity_pct" value="{{ company.equity_pct if company else (values.equity_pct if values else '') }}">
+            </div>
+        </div>
+        <div class="form-group">
+            <label>
+                <input type="checkbox" name="board_seat" value="true" {% if company and company.board_seat %}checked{% elif values and values.board_seat %}checked{% endif %}>
+                有董事席位
+            </label>
+        </div>
+    </fieldset>
+
+    <div class="form-actions">
+        <button type="submit" class="btn">{% if is_edit %}保存修改{% else %}添加{% endif %}</button>
+        {% if company and is_edit %}
+        <a href="/companies/{{ company.slug }}" class="btn btn-outline">取消</a>
+        {% else %}
+        <a href="/companies" class="btn btn-outline">取消</a>
+        {% endif %}
+    </div>
+</form>
+{% endblock %}

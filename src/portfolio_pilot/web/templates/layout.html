@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portfolio Pilot — {% block title %}投后管理{% endblock %}</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">
+            <a href="/">Portfolio Pilot</a>
+        </div>
+        <div class="nav-links">
+            <a href="/">首页</a>
+            <a href="/companies">公司管理</a>
+            <a href="/alerts">预警中心</a>
+            <a href="/upload" style="color:var(--primary);font-weight:600">上传分析</a>
+        </div>
+    </nav>
+
+    <main class="container">
+        {% block content %}{% endblock %}
+    </main>
+
+    <script>
+    Chart.defaults.font.family = "'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif";
+    Chart.defaults.font.size = 12;
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

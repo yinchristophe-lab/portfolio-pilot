@@ -1,0 +1,76 @@
+{% extends "layout.html" %}
+{% block title %}上传历史{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <a href="/upload" class="back-link">← 返回上传</a>
+    <h1>上传历史</h1>
+</div>
+
+{% if docs %}
+<div class="section">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>文件名</th>
+                <th>上传时间</th>
+                <th>文件类型</th>
+                <th>大小</th>
+                <th>关联企业</th>
+                <th>状态</th>
+                <th>操作</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for doc in docs %}
+            <tr>
+                <td style="max-width:320px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="{{ doc.title }}">
+                    {{ doc.title }}
+                </td>
+                <td style="font-size:12px;white-space:nowrap">
+                    {{ doc.date_received.strftime('%Y-%m-%d %H:%M') if doc.date_received else doc.created_at.strftime('%Y-%m-%d %H:%M') if doc.created_at else '—' }}
+                </td>
+                <td><span class="badge-stage">{{ doc.doc_type | upper if doc.doc_type else '—' }}</span></td>
+                <td style="font-size:12px">
+                    {% if doc.file_size %}
+                        {% if doc.file_size > 1048576 %}
+                            {{ (doc.file_size / 1048576) | round(1) }} MB
+                        {% else %}
+                            {{ (doc.file_size / 1024) | round(1) }} KB
+                        {% endif %}
+                    {% else %}—{% endif %}
+                </td>
+                <td>
+                    {% if doc.company %}
+                    <a href="/companies/{{ doc.company.slug }}" class="company-link">{{ doc.company.name }}</a>
+                    {% else %}—
+                    {% endif %}
+                </td>
+                <td>
+                    {% if doc.status == 'imported' %}
+                    <span style="background:var(--green-bg);color:var(--green);padding:2px 8px;border-radius:4px;font-size:12px;font-weight:600">已导入</span>
+                    {% elif doc.status == 'analyzed' %}
+                    <span style="background:var(--yellow-bg);color:var(--yellow);padding:2px 8px;border-radius:4px;font-size:12px;font-weight:600">已分析</span>
+                    {% elif doc.status == 'pending' %}
+                    <span style="background:#f1f5f9;color:var(--text-dim);padding:2px 8px;border-radius:4px;font-size:12px;font-weight:600">待处理</span>
+                    {% else %}
+                    <span style="color:var(--text-dim);font-size:12px">{{ doc.status }}</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if doc.file_path %}
+                    <a href="/upload/download/{{ doc.id }}" class="btn-sm-outline" style="font-size:11px">下载</a>
+                    {% else %}—{% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="section" style="text-align:center;padding:48px 24px">
+    <p style="margin-bottom:16px" class="dim">暂无上传记录</p>
+    <a href="/upload" class="btn">开始上传</a>
+</div>
+{% endif %}
+{% endblock %}

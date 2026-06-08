@@ -1,0 +1,37 @@
+{% extends "layout.html" %}
+{% block title %}预警中心{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>预警中心</h1>
+</div>
+
+{% if alerts %}
+<div class="alert-list">
+{% for alert in alerts %}
+<div class="alert-item severity-{{ alert.severity }}">
+    <div class="alert-header">
+        <span class="alert-company">{{ alert.company.name if alert.company else '?' }}</span>
+        <span class="alert-severity">
+            {% if alert.severity == 'critical' %}🔴 严重
+            {% elif alert.severity == 'warning' %}🟡 关注
+            {% else %}ℹ️ 提示{% endif %}
+        </span>
+        <span class="alert-type">{{ alert.alert_type }}</span>
+        <span class="alert-time">{{ alert.created_at.strftime('%Y-%m-%d %H:%M') }}</span>
+    </div>
+    <h4>{{ alert.title }}</h4>
+    {% if alert.description %}<p>{{ alert.description }}</p>{% endif %}
+    <div class="alert-actions">
+        {% if not alert.is_acknowledged %}
+        <a href="/alerts/{{ alert.id }}/acknowledge" class="btn-sm">已知悉</a>
+        {% endif %}
+        <a href="/alerts/{{ alert.id }}/resolve" class="btn-sm btn-sm-outline">标记解决</a>
+    </div>
+</div>
+{% endfor %}
+</div>
+{% else %}
+<p class="dim">暂无活跃预警。</p>
+{% endif %}
+{% endblock %}

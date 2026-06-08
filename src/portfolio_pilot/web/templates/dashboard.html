@@ -1,0 +1,385 @@
+{% extends "layout.html" %}
+{% block title %}首页{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>投资组合总览</h1>
+    <span class="period-badge">{{ current_period }}</span>
+    <div class="header-actions">
+        <button class="btn-sm-outline" onclick="suggestAllTiers()" id="suggestTiersBtn">建议分类</button>
+        <button class="btn-sm-outline" onclick="runAllRules()" id="runRulesBtn">运行告警规则</button>
+    </div>
+</div>
+
+<!-- Traffic light summary -->
+<div class="stats-row">
+    <div class="stat-card red">
+        <span class="stat-num">{{ light_counts.red }}</span>
+        <span class="stat-label">🔴 红色预警</span>
+    </div>
+    <div class="stat-card yellow">
+        <span class="stat-num">{{ light_counts.yellow }}</span>
+        <span class="stat-label">🟡 需要关注</span>
+    </div>
+    <div class="stat-card green">
+        <span class="stat-num">{{ light_counts.green }}</span>
+        <span class="stat-label">🟢 正常运行</span>
+    </div>
+    <div class="stat-card">
+        <span class="stat-num">{{ portfolio|length }}</span>
+        <span class="stat-label">被投企业</span>
+    </div>
+</div>
+
+<!-- Management tier distribution -->
+{% if tier_counts.A + tier_counts.B + tier_counts.C + tier_counts.D > 0 %}
+<div class="stats-row">
+    <div class="stat-card tier-a">
+        <span class="stat-num">{{ tier_counts.A }}</span>
+        <span class="stat-label">🅰️ A级 · 密切跟进</span>
+    </div>
+    <div class="stat-card tier-b">
+        <span class="stat-num">{{ tier_counts.B }}</span>
+        <span class="stat-label">🅱️ B级 · 日常跟进</span>
+    </div>
+    <div class="stat-card tier-c">
+        <span class="stat-num">{{ tier_counts.C }}</span>
+        <span class="stat-label">©️ C级 · 择机退出</span>
+    </div>
+    <div class="stat-card tier-d">
+        <span class="stat-num">{{ tier_counts.D }}</span>
+        <span class="stat-label">🅳 D级 · 整改风控</span>
+    </div>
+</div>
+{% endif %}
+
+<!-- Portfolio health aggregates -->
+<div class="stats-row">
+    <div class="stat-card">
+        <span class="stat-num">{{ "%.0f"|format(portfolio_aggregates.total_monthly_revenue) }}<span style="font-size:14px">万</span></span>
+        <span class="stat-label">组合月营收</span>
+    </div>
+    <div class="stat-card">
+        <span class="stat-num">{{ "%.0f"|format(portfolio_aggregates.total_ending_cash) }}<span style="font-size:14px">万</span></span>
+        <span class="stat-label">组合现金储备</span>
+    </div>
+    <div class="stat-card">
+        <span class="stat-num">{% if portfolio_aggregates.avg_gross_margin %}{{ "%.0f"|format(portfolio_aggregates.avg_gross_margin) }}%{% else %}-{% endif %}</span>
+        <span class="stat-label">平均毛利率</span>
+    </div>
+    <div class="stat-card">
+        <span class="stat-num">{% if portfolio_aggregates.avg_runway %}{{ "%.0f"|format(portfolio_aggregates.avg_runway) }}<span style="font-size:14px">月</span>{% else %}-{% endif %}</span>
+        <span class="stat-label">平均现金跑道</span>
+    </div>
+</div>
+
+<!-- Risk flags -->
+{% if risk_counts.low_runway > 0 or risk_counts.negative_cf > 0 or risk_counts.low_efficiency > 0 %}
+<div class="stats-row">
+    {% if risk_counts.low_runway > 0 %}
+    <div class="stat-card red">
+        <span class="stat-num">{{ risk_counts.low_runway }}</span>
+        <span class="stat-label">🔴 现金跑道不足6个月</span>
+    </div>
+    {% endif %}
+    {% if risk_counts.negative_cf > 0 %}
+    <div class="stat-card yellow">
+        <span class="stat-num">{{ risk_counts.negative_cf }}</span>
+        <span class="stat-label">🟡 月度净现金流为负</span>
+    </div>
+    {% endif %}
+    {% if risk_counts.low_efficiency > 0 %}
+    <div class="stat-card yellow">
+        <span class="stat-num">{{ risk_counts.low_efficiency }}</span>
+        <span class="stat-label">🟡 人效低于30万/人/年</span>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+<!-- Missing snapshots alert -->
+{% if missing_snapshots %}
+<div class="missing-banner">
+    <strong>本月待填报（{{ current_period }}）：</strong>
+    {% for c in missing_snapshots %}
+        <a href="/companies/{{ c.slug }}/snapshots/add">{{ c.name }}</a>{% if not loop.last %}、{% endif %}
+    {% endfor %}
+</div>
+{% endif %}
+
+<!-- Data health: per-company gap details -->
+{% if data_gaps %}
+<div class="section">
+    <h2>数据健康度 <span style="font-weight:400;color:var(--text-dim);font-size:13px">（{{ data_gaps|length }} 家企业存在数据缺口）</span></h2>
+    <div class="gap-list">
+    {% for entry in data_gaps %}
+        <div class="gap-card">
+            <div class="gap-company-row">
+                <a href="/companies/{{ entry.company.slug }}" class="company-link">{{ entry.company.name }}</a>
+                <span class="badge-stage">{{ entry.company.stage or '?' }}</span>
+                {% if entry.critical_count > 0 %}
+                <span class="gap-badge critical">{{ entry.critical_count }} 严重</span>
+                {% endif %}
+                {% if entry.warning_count > 0 %}
+                <span class="gap-badge warning">{{ entry.warning_count }} 缺失</span>
+                {% endif %}
+            </div>
+            <ul class="gap-items">
+            {% for gap in entry.gaps %}
+                <li class="gap-item gap-{{ gap.level }}">
+                    <span class="gap-dot gap-dot-{{ gap.level }}"></span>
+                    {{ gap.detail }}
+                </li>
+            {% endfor %}
+            </ul>
+        </div>
+    {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Risk quadrant: cash runway vs revenue per head -->
+<div class="section">
+    <h2>风险矩阵：现金跑道 × 人效</h2>
+    <div class="quadrant-grid">
+        <div class="quadrant-cell q-cash-rich">
+            <div class="quadrant-label">现金充裕 · 人效偏低</div>
+            <div class="quadrant-count">{{ quadrants.cash_rich|length }} 家</div>
+            <div class="quadrant-hint">关注运营效率提升</div>
+            {% for c in quadrants.cash_rich %}
+            <a href="/companies/{{ c.slug }}" class="quadrant-company">
+                {% if c.light == 'red' %}🔴{% elif c.light == 'yellow' %}🟡{% elif c.light == 'green' %}🟢{% else %}⚪{% endif %}
+                {{ c.name }}
+                <span class="quadrant-meta">跑道{{ c.runway }}月 · 人效{{ c.rev_per_head }}万</span>
+            </a>
+            {% endfor %}
+        </div>
+        <div class="quadrant-cell q-healthy">
+            <div class="quadrant-label">健康区</div>
+            <div class="quadrant-count">{{ quadrants.healthy|length }} 家</div>
+            <div class="quadrant-hint">现金充裕 · 人效达标</div>
+            {% for c in quadrants.healthy %}
+            <a href="/companies/{{ c.slug }}" class="quadrant-company">
+                {% if c.light == 'red' %}🔴{% elif c.light == 'yellow' %}🟡{% elif c.light == 'green' %}🟢{% else %}⚪{% endif %}
+                {{ c.name }}
+                <span class="quadrant-meta">跑道{{ c.runway }}月 · 人效{{ c.rev_per_head }}万</span>
+            </a>
+            {% endfor %}
+        </div>
+        <div class="quadrant-cell q-distressed">
+            <div class="quadrant-label">⚠ 危险区</div>
+            <div class="quadrant-count">{{ quadrants.distressed|length }} 家</div>
+            <div class="quadrant-hint">现金紧张 · 人效偏低</div>
+            {% for c in quadrants.distressed %}
+            <a href="/companies/{{ c.slug }}" class="quadrant-company">
+                {% if c.light == 'red' %}🔴{% elif c.light == 'yellow' %}🟡{% elif c.light == 'green' %}🟢{% else %}⚪{% endif %}
+                {{ c.name }}
+                <span class="quadrant-meta">跑道{{ c.runway }}月 · 人效{{ c.rev_per_head }}万</span>
+            </a>
+            {% endfor %}
+        </div>
+        <div class="quadrant-cell q-efficient-tight">
+            <div class="quadrant-label">高效但现金紧</div>
+            <div class="quadrant-count">{{ quadrants.efficient_tight|length }} 家</div>
+            <div class="quadrant-hint">人效达标 · 关注现金流</div>
+            {% for c in quadrants.efficient_tight %}
+            <a href="/companies/{{ c.slug }}" class="quadrant-company">
+                {% if c.light == 'red' %}🔴{% elif c.light == 'yellow' %}🟡{% elif c.light == 'green' %}🟢{% else %}⚪{% endif %}
+                {{ c.name }}
+                <span class="quadrant-meta">跑道{{ c.runway }}月 · 人效{{ c.rev_per_head }}万</span>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+    <!-- Quadrant axis labels -->
+    <div class="quadrant-axes">
+        <span class="axis-x-label">← 现金跑道（月） →</span>
+        <span class="axis-y-label">← 人效（万/人/年） →</span>
+    </div>
+</div>
+
+<!-- Runway distribution bar -->
+{% if runway_buckets.red or runway_buckets.yellow or runway_buckets.green %}
+<div class="section">
+    <h2>现金跑道分布</h2>
+    <div class="runway-bar-wrap">
+        <div class="runway-bar">
+            {% if runway_buckets.red|length > 0 %}
+            <div class="runway-seg red" style="flex: {{ runway_buckets.red|length }}">
+                <span class="runway-seg-label">&lt;6月 ({{ runway_buckets.red|length }})</span>
+                <div class="runway-seg-companies">
+                    {% for c in runway_buckets.red %}
+                    <a href="/companies/{{ c.slug }}">{{ c.name }}</a>{% if not loop.last %}, {% endif %}
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+            {% if runway_buckets.yellow|length > 0 %}
+            <div class="runway-seg yellow" style="flex: {{ runway_buckets.yellow|length }}">
+                <span class="runway-seg-label">6-12月 ({{ runway_buckets.yellow|length }})</span>
+                <div class="runway-seg-companies">
+                    {% for c in runway_buckets.yellow %}
+                    <a href="/companies/{{ c.slug }}">{{ c.name }}</a>{% if not loop.last %}, {% endif %}
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+            {% if runway_buckets.green|length > 0 %}
+            <div class="runway-seg green" style="flex: {{ runway_buckets.green|length }}">
+                <span class="runway-seg-label">&gt;12月 ({{ runway_buckets.green|length }})</span>
+                <div class="runway-seg-companies">
+                    {% for c in runway_buckets.green %}
+                    <a href="/companies/{{ c.slug }}">{{ c.name }}</a>{% if not loop.last %}, {% endif %}
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Active alerts -->
+{% if active_alerts %}
+<div class="section">
+    <h2>活跃预警</h2>
+    <div class="alert-list">
+    {% for alert in active_alerts %}
+        <div class="alert-item severity-{{ alert.severity }}">
+            <span class="alert-company">{{ alert.company.name if alert.company else '?' }}</span>
+            <span class="alert-title">{{ alert.title }}</span>
+            <span class="alert-type">{{ alert.alert_type }}</span>
+            <span class="alert-time">{{ alert.created_at.strftime('%m-%d %H:%M') }}</span>
+            <div class="alert-actions">
+                <a href="/alerts/{{ alert.id }}/acknowledge" class="btn-sm">已知悉</a>
+                <a href="/alerts/{{ alert.id }}/resolve" class="btn-sm btn-sm-outline">解决</a>
+            </div>
+        </div>
+    {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Portfolio table -->
+<div class="section">
+    <h2>被投企业</h2>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>公司</th>
+                <th>阶段</th>
+                <th>信号</th>
+                <th>分类</th>
+                <th>跑道</th>
+                <th>营收</th>
+                <th>毛利率</th>
+                <th>研发占比</th>
+                <th>月净现金流</th>
+                <th>人效</th>
+                <th>操作</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for item in portfolio %}
+        <tr class="row-light-{{ item.company.current_traffic_light or 'none' }}">
+            <td><a href="/companies/{{ item.company.slug }}" class="company-link">{{ item.company.name }}</a></td>
+            <td><span class="badge-stage">{{ item.company.stage }}</span></td>
+            <td>
+                {% if item.company.current_traffic_light == 'red' %}🔴
+                {% elif item.company.current_traffic_light == 'yellow' %}🟡
+                {% elif item.company.current_traffic_light == 'green' %}🟢
+                {% else %}⚪{% endif %}
+            </td>
+            <td>
+                {% if item.company.management_tier == 'A' %}<span class="tier-badge tier-a">A 级</span>
+                {% elif item.company.management_tier == 'B' %}<span class="tier-badge tier-b">B 级</span>
+                {% elif item.company.management_tier == 'C' %}<span class="tier-badge tier-c">C 级</span>
+                {% elif item.company.management_tier == 'D' %}<span class="tier-badge tier-d">D 级</span>
+                {% else %}<span class="tier-badge tier-none">-</span>{% endif %}
+            </td>
+            <td style="{% if item.runway_months is not none and item.runway_months < 6 %}color:var(--red);font-weight:700{% elif item.runway_months is not none and item.runway_months < 12 %}color:var(--yellow);font-weight:600{% endif %}">
+                {% if item.runway_months is not none %}{{ item.runway_months }}个月{% else %}-{% endif %}
+            </td>
+            <td>{% if item.revenue %}{{ "%.0f"|format(item.revenue) }}万{% else %}-{% endif %}</td>
+            <td>{% if item.gross_margin is not none %}{{ "%.0f"|format(item.gross_margin) }}%{% else %}-{% endif %}</td>
+            <td>{% if item.rd_ratio is not none %}{{ "%.0f"|format(item.rd_ratio) }}%{% else %}-{% endif %}</td>
+            <td style="{% if item.net_cash_flow is not none and item.net_cash_flow < 0 %}color:var(--red);font-weight:600{% elif item.net_cash_flow is not none and item.net_cash_flow > 0 %}color:var(--green){% endif %}">
+                {% if item.net_cash_flow is not none %}{{ "%+.0f"|format(item.net_cash_flow) }}万{% else %}-{% endif %}
+            </td>
+            <td>{% if item.rev_per_head is not none %}{{ "%.0f"|format(item.rev_per_head) }}万{% else %}-{% endif %}</td>
+            <td>
+                <a href="/companies/{{ item.company.slug }}/snapshots/add" class="btn-sm">+月报</a>
+                <a href="/companies/{{ item.company.slug }}" class="btn-sm btn-sm-outline">详情</a>
+            </td>
+        </tr>
+        {% endfor %}
+        {% if not portfolio %}
+        <tr><td colspan="10" class="empty-row">还没有被投企业。<a href="/companies/add">添加第一家</a></td></tr>
+        {% endif %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function suggestAllTiers() {
+    const btn = document.getElementById('suggestTiersBtn');
+    btn.disabled = true;
+    btn.textContent = '分析中...';
+    try {
+        const resp = await fetch('/suggest-all-tiers', { method: 'POST' });
+        const data = await resp.json();
+        if (data.success) {
+            btn.textContent = '已完成';
+            btn.style.background = 'var(--green)';
+            btn.style.color = 'white';
+            btn.style.borderColor = 'var(--green)';
+            const dist = {};
+            data.results.forEach(r => { dist[r.tier] = (dist[r.tier] || 0) + 1; });
+            const summary = Object.entries(dist).map(([k,v]) => k+'级:'+v+'家').join(', ');
+            alert('分类完成。' + summary);
+            location.reload();
+        } else {
+            btn.disabled = false;
+            btn.textContent = '建议分类';
+            alert('分类失败: ' + (data.error || '未知错误'));
+        }
+    } catch (err) {
+        btn.disabled = false;
+        btn.textContent = '建议分类';
+        alert('网络错误: ' + err.message);
+    }
+}
+
+async function runAllRules() {
+    const btn = document.getElementById('runRulesBtn');
+    btn.disabled = true;
+    btn.textContent = '运行中...';
+    try {
+        const resp = await fetch('/run-all-alert-rules', { method: 'POST' });
+        const data = await resp.json();
+        if (data.success) {
+            btn.textContent = '已完成';
+            btn.style.background = 'var(--green)';
+            btn.style.color = 'white';
+            btn.style.borderColor = 'var(--green)';
+            if (data.alerts_created > 0) {
+                alert('检查了 ' + data.companies_checked + ' 家企业，生成 ' + data.alerts_created + ' 条新告警。');
+            } else {
+                alert('检查了 ' + data.companies_checked + ' 家企业，未发现新告警。');
+            }
+            location.reload();
+        } else {
+            btn.disabled = false;
+            btn.textContent = '运行告警规则';
+            alert('运行失败: ' + (data.error || '未知错误'));
+        }
+    } catch (err) {
+        btn.disabled = false;
+        btn.textContent = '运行告警规则';
+        alert('网络错误: ' + err.message);
+    }
+}
+</script>
+{% endblock %}
