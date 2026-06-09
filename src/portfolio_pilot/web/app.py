@@ -33,16 +33,8 @@ except RuntimeError:
 
 @app.on_event("startup")
 def _startup():
-    from portfolio_pilot.utils.db import init_db, get_session
-    from portfolio_pilot.models import Company
-    from portfolio_pilot.utils.db_seed import seed_if_empty
+    from portfolio_pilot.utils.db import init_db
     init_db()
-    s = get_session()
-    try:
-        if s.query(Company).count() == 0:
-            seed_if_empty(s)
-    finally:
-        s.close()
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
